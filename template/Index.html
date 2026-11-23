@@ -4733,8 +4733,25 @@ function renderManpower(){
   // Deliveries per person covers the whole operation, own staff and agency
   // together, so it is deliberately wider than the agency spend above it.
   var sd=_mpStaffDaysFor(ym);
-  var perPerson=sd.personDays>0?(deliveries/sd.personDays):0;
-  var hasData=deliveries>0&&sd.personDays>0;
+
+  // Both sides of this ratio have to cover the same stretch of days.
+  //
+  // The DELIVERIES tab is filled forward with next week's forecast, so it
+  // spans the whole month, while the staff log stops at the last day anyone
+  // filled in. Dividing one by the other read 22.15 against a true 18.45 in
+  // November — a fifth too high, on the headline figure, and visible only as
+  // a gap between this and the projection beside it, which gets it right
+  // because it scales both sides.
+  //
+  // The staff log runs from the 1st, so its days are 1..daysLogged.
+  var delMatched=0, delMatchedDays=0;
+  Object.keys(delByDay).forEach(function(ds){
+    if(!sd.daysLogged || parseInt(ds.substring(8),10)<=sd.daysLogged){
+      delMatched+=delByDay[ds]; delMatchedDays++;
+    }
+  });
+  var perPerson=sd.personDays>0?(delMatched/sd.personDays):0;
+  var hasData=delMatched>0&&sd.personDays>0;
 
   // ── this month against the last ──
   var lastDay=0;
@@ -4803,7 +4820,8 @@ function renderManpower(){
 
   document.getElementById('mpMtdVerdict').innerHTML=
     _mpVerdict('Month to date',perPerson,target,
-      deliveries.toLocaleString()+' deliveries ÷ '+sd.personDays.toLocaleString()+' person-days across '
+      delMatched.toLocaleString()+' deliveries ÷ '+sd.personDays.toLocaleString()+' person-days over the same '
+      +delMatchedDays+' day'+(delMatchedDays===1?'':'s')+' across '
       +sd.depts.length+' department'+(sd.depts.length===1?'':'s')+' · '+spendNote, hasData, why);
 
   var avgStaff=loggedDays?Math.round(Object.keys(dayStaff).reduce(function(t,k){return t+dayStaff[k];},0)/loggedDays):0;
