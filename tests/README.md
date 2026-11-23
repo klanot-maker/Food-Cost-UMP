@@ -9,6 +9,7 @@ shipped file changes, these run against the change.
     node tests/sync-window.test.js    # the Sunday-to-Saturday window
     node tests/year-rollover.test.js  # any column, and the turn of the year
     node tests/manpower.test.js       # agency cost, and projecting a part-month
+    node tests/financial-rows.test.js # adding a row to the Financial cost sheet
     node tests/template-neutral.test.js   # template/ carries no market's data
 
 `sync-window.test.js` also covers `caloCheckHistory()`, which is read-only.
@@ -45,6 +46,15 @@ counted as a genuine zero rather than guessed at, and only the days beyond that
 are filled in from the same weekday earlier in the month. One case records what
 the flat run-rate would have said instead (5400 against 5340), which is the
 whole reason the weekday split is there.
+
+`financial-rows.test.js` answers "will adding a row break anything?" with the
+real `getFinancialData`, against the live sheet's own shape. It pins that a new
+category inside either block is read with no code change — the reader walks the
+labels in column A and holds no row numbers — and, more usefully, pins the three
+shapes that are NOT picked up: a label starting "Total", which closes the block
+it sits in; a row below the last total, which is in no block at all; and a new
+headline metric, which is neither a wastage nor an other-cost line. One case
+covers a label that used to re-open the block it was meant to close.
 
 `template-neutral.test.js` is the odd one out: it reads files rather than
 running the code. It proves `template/` holds no UAE workbook id, no delivery

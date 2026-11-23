@@ -724,7 +724,16 @@ function getFinancialData(ss) {
       // this it reopened the section and read them as more of the first block —
       // which, once duplicate names were being added together rather than
       // dropped, inflated every line in it.
-      if (!otherDone && lblL.indexOf('other food cost') > -1) { inOther = true; inWaste = false; continue; }
+      // A label beginning "Total" can never open a block. Without that,
+      // "Total Other Food Cost" matches this line before it reaches the
+      // closing one below — it contains "other food cost" — and so re-opens
+      // the section it is supposed to end, sweeping every row beneath it into
+      // Other. This sheet closes that block with "Total Wastage & Spoiled
+      // Items", so it has not bitten; renaming that row would have been
+      // enough, with nothing on screen to say why the figures had grown.
+      if (!otherDone && !/^total\b/.test(lblL) && lblL.indexOf('other food cost') > -1) {
+        inOther = true; inWaste = false; continue;
+      }
       // A total closes whichever section is open, not just the one its wording
       // names. The sheet labels the Other Food Cost total "Total Wastage &
       // Spoiled Items" too, and closing only the wastage section left Other
