@@ -124,7 +124,7 @@ t('a tab with no month names says so',
 // ── the reconciliation the tiles use ────────────────────────
 // Lifted from Index.html so the test runs the shipped comparison.
 const idx = fs.readFileSync(path.join(ROOT, 'Index.html'), 'utf8');
-eval(idx.slice(idx.indexOf('function _dsCheck_('), idx.indexOf('/** A tile, amber-edged')));
+eval(idx.slice(idx.indexOf('function _dsCheck_('), idx.indexOf('/** One row. Amber where')));
 
 const oct = out.months['2026-10'], nov = out.months['2026-11'];
 t('October: meals per staff reconciles, so no flag',
