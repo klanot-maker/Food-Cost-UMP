@@ -1318,7 +1318,9 @@ body:not(.role-super-admin) .superadmin-only{display:none!important;}
            heading rather than left to be guessed at. -->
       <div id="dsSection" style="margin-top:22px;">
         <div class="lgc-sec-title" id="dsTitle">Delivery Summary</div>
-        <div class="lgc-card"><div id="dsBody"></div></div>
+        <!-- White rather than the green --card tint the other cards use: this
+             one is a plain table of figures and reads better off white. -->
+        <div class="lgc-card" style="background:#fff;"><div id="dsBody"></div></div>
         <div id="dsNote" style="font-size:11.5px;color:var(--mut);margin-top:8px;"></div>
       </div>
 
