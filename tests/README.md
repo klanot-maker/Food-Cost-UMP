@@ -10,6 +10,7 @@ shipped file changes, these run against the change.
     node tests/year-rollover.test.js  # any column, and the turn of the year
     node tests/manpower.test.js       # agency cost, and projecting a part-month
     node tests/financial-rows.test.js # adding a row to the Financial cost sheet
+    node tests/delivery-summary.test.js  # the Monthly Delivery Summary tab
     node tests/template-neutral.test.js   # template/ carries no market's data
 
 `sync-window.test.js` also covers `caloCheckHistory()`, which is read-only.
@@ -55,6 +56,15 @@ shapes that are NOT picked up: a label starting "Total", which closes the block
 it sits in; a row below the last total, which is in no block at all; and a new
 headline metric, which is neither a wastage nor an other-cost line. One case
 covers a label that used to re-open the block it was meant to close.
+
+`delivery-summary.test.js` covers the Monthly Delivery Summary tab, which runs
+the other way round from every other sheet here — months across the columns,
+metrics down column A. It pins the year coming from a `Year` row when there is
+one and from the workbook's name when there is not (and nothing being filed
+under a guess when there is neither), `#DIV/0!` reading as no figure rather
+than as zero, a trailing space in "STAFF AVG " not losing the row, and the
+reconciliation the tiles use: October's figures agree with the totals beside
+them, November's Average Meal / Staff does not.
 
 `template-neutral.test.js` is the odd one out: it reads files rather than
 running the code. It proves `template/` holds no UAE workbook id, no delivery

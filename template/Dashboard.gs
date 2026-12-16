@@ -382,6 +382,115 @@ function _mpRates_(ss) {
   return out;
 }
 
+// ============================================================
+// MONTHLY DELIVERY SUMMARY
+// ============================================================
+// Months run across the columns and the metrics down column A, so this reads
+// the other way round from every other sheet here. Rows are found by their
+// label, as everywhere else, because the block has blank spacer rows in it
+// and a section heading partway down.
+
+/** The metric rows, by the label in column A (trimmed, case-insensitive). */
+var _DS_ROWS = {
+  'total delivery':      'delivery',
+  'total meals':         'meals',
+  'total staff on duty': 'staffOnDuty',
+  'dpd avg':             'dpdAvg',
+  'staff avg':           'staffAvg',
+  'del per staff':       'delPerStaff',
+  'average meal / delivery': 'mealPerDelivery',
+  'average meal / staff':    'mealPerStaff'
+};
+// "Total Staff (K+S=D) + Ave. Outsource Staff" is matched on its opening
+// words: the rest of that label is the kind of thing that gets reworded.
+var _DS_STAFF_RE = /^total staff\s*\(/;
+
+var _DS_MONTHS = ['january','february','march','april','may','june','july',
+                  'august','september','october','november','december'];
+
+/**
+ * A cell's number, or null where there is nothing to show.
+ *
+ * A spreadsheet error is not zero. December's row reads #DIV/0! because the
+ * month has not happened, and safeNum would turn that into 0 — a tile saying
+ * the average meal per delivery is 0.00 rather than that there is no figure.
+ */
+function _dsNum_(v) {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'string' && v.charAt(0) === '#') return null;   // #DIV/0!, #REF!, #N/A
+  if (typeof v === 'number') return isFinite(v) ? v : null;
+  var n = safeNum(v);
+  return (n === 0 && !/\d/.test(String(v))) ? null : n;
+}
+
+/** Collapse a label for matching: trim, lowercase, single-space. */
+function _dsKey_(v) {
+  return String(v || '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function _dsReadSummary_(id) {
+  if (!id) return { configured: false, months: {} };
+
+  var ss, sh;
+  try {
+    ss = SpreadsheetApp.openById(id);
+    sh = ss.getSheetByName('Monthly Delivery Summary');
+  } catch (e) {
+    return { configured: true, months: {},
+             error: 'cannot open the delivery summary workbook: ' + e.message };
+  }
+  if (!sh) {
+    return { configured: true, months: {},
+             error: 'no tab called "Monthly Delivery Summary" in the delivery summary workbook' };
+  }
+
+  var all = sh.getDataRange().getValues();
+  if (!all.length) return { configured: true, months: {} };
+
+  // The year is not in the month headers. A "Year" row wins if there is one,
+  // so a workbook can hold more than one year side by side; otherwise it comes
+  // from the workbook's name ("2026 Delivery Summary"), which is how the sheet
+  // stands today and needs nothing changed to work.
+  var nameYear = (String(ss.getName()).match(/\b(20\d\d)\b/) || [])[1];
+  var yearRow = null;
+  for (var r = 0; r < all.length; r++) {
+    if (_dsKey_(all[r][0]) === 'year') { yearRow = all[r]; break; }
+  }
+
+  // Month columns, from whichever row carries the month names.
+  var cols = [], headerRow = -1;
+  for (var hr = 0; hr < all.length && headerRow < 0; hr++) {
+    for (var c = 1; c < all[hr].length; c++) {
+      if (_DS_MONTHS.indexOf(_dsKey_(all[hr][c])) >= 0) { headerRow = hr; break; }
+    }
+  }
+  if (headerRow < 0) {
+    return { configured: true, months: {},
+             error: 'no row of month names found in "Monthly Delivery Summary"' };
+  }
+  for (var c2 = 1; c2 < all[headerRow].length; c2++) {
+    var mi = _DS_MONTHS.indexOf(_dsKey_(all[headerRow][c2]));
+    if (mi < 0) continue;
+    var yr = yearRow ? (String(_dsNum_(yearRow[c2]) || '').match(/^(20\d\d)$/) || [])[1] : null;
+    yr = yr || nameYear;
+    if (!yr) continue;                      // no year to file it under
+    cols.push({ col: c2, ym: yr + '-' + ('0' + (mi + 1)).slice(-2) });
+  }
+
+  var months = {};
+  cols.forEach(function(mc) { months[mc.ym] = { ym: mc.ym }; });
+
+  for (var r2 = 0; r2 < all.length; r2++) {
+    var k = _dsKey_(all[r2][0]);
+    var field = _DS_ROWS[k] || (_DS_STAFF_RE.test(k) ? 'staff' : null);
+    if (!field) continue;
+    cols.forEach(function(mc) { months[mc.ym][field] = _dsNum_(all[r2][mc.col]); });
+  }
+
+  return { configured: true, months: months, sheetYear: nameYear || null,
+           hasYearRow: !!yearRow };
+}
+
 function getManpowerData(force) {
   // Config.gs and Dashboard.gs are pasted separately and can end up out of
   // step. Without this, the older file shows up as
@@ -393,9 +502,15 @@ function getManpowerData(force) {
                     'Paste the current Config.gs, save, and deploy a new version.' };
   }
   var kId = SS_MP_KITCHEN_(), dId = SS_MP_DISPATCH_();
-  if (!kId && !dId) return { configured: false, kitchen: null, dispatch: null };
+  // The delivery summary rides along in this payload because the same Month
+  // dropdown drives both: one fetch, one spinner, and the two can never be
+  // showing different months.
+  var sId = (typeof SS_DELIVERY_SUMMARY_ === 'function') ? SS_DELIVERY_SUMMARY_() : '';
+  if (!kId && !dId && !sId) {
+    return { configured: false, kitchen: null, dispatch: null, summary: null };
+  }
 
-  var _ck = _srcKey_(_CACHE_MP, [kId, dId]);
+  var _ck = _srcKey_(_CACHE_MP, [kId, dId, sId]);
   if (!force) {
     var hit = _cacheGet_(_ck);
     if (hit) return hit;
@@ -403,7 +518,8 @@ function getManpowerData(force) {
   var data = {
     configured: true,
     kitchen:  kId ? _mpReadBook_(kId, 'kitchen')  : null,
-    dispatch: dId ? _mpReadBook_(dId, 'dispatch') : null
+    dispatch: dId ? _mpReadBook_(dId, 'dispatch') : null,
+    summary:  _dsReadSummary_(sId)
   };
   _cachePut_(_ck, data);
   return data;

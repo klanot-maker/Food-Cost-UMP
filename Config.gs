@@ -71,7 +71,16 @@ var CFG = {
     // nothing else on the dashboard is affected. A market with no agency
     // staff leaves both empty.
     manpowerKitchen:  '1NukeKA5oD49aZaA2hRUC_qOrYZ2BB7yPFTQFjPG8RRA',
-    manpowerDispatch: '1qvCNgxQI--XtyRmyJtdT0WQNQtUu82c10R_Oit4fFbg'
+    manpowerDispatch: '1qvCNgxQI--XtyRmyJtdT0WQNQtUu82c10R_Oit4fFbg',
+
+    // ── Monthly delivery summary (optional) ─────────────────
+    // Needs a "Monthly Delivery Summary" tab with months across the top and
+    // the metrics down column A. Leave blank and that block does not appear.
+    //
+    // The tab carries no year of its own, so the year is taken from a "Year"
+    // row if one is there, and otherwise from the workbook's name — which is
+    // why "2026 Delivery Summary" works without any change to the sheet.
+    deliverySummary: '16AkR6qoLYpFBWFowHBQ9Vljmn5mZrl2GZIwZhEiO7p4'
   },
 
   // ── Who can administer this dashboard ──────────────────────
@@ -127,6 +136,7 @@ function _cfgOpt_(which) {
 
 function SS_MP_KITCHEN_()  { return _cfgOpt_('manpowerKitchen'); }
 function SS_MP_DISPATCH_() { return _cfgOpt_('manpowerDispatch'); }
+function SS_DELIVERY_SUMMARY_() { return _cfgOpt_('deliverySummary'); }
 
 function SS_FINANCIAL_()      { return _cfgId_('financial'); }
 function SS_COMPLAINTS_()     { return _cfgId_('complaints'); }
