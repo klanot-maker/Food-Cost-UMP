@@ -437,9 +437,22 @@ function _dsKey_(v) {
  * it, and lets 2026 and 2027 sit side by side as they now do.
  */
 function _dsMonth_(v) {
-  var m = _dsKey_(v).match(/^([a-z]+)\s*(20\d\d)?$/);
+  // A header typed as "November 2026" is usually STORED as a date: Sheets
+  // parses it on entry and only the display is a month name. getValues()
+  // hands back a Date, whose string form is "Sun Nov 01 2026 00:00:00 GMT…"
+  // and matches no month at all — which is why a tab full of perfectly good
+  // headers reported having none.
+  if (v instanceof Date && !isNaN(v)) {
+    return { mi: v.getMonth(), year: String(v.getFullYear()) };
+  }
+  var m = _dsKey_(v).match(/^([a-z]{3,})[\s\-\/]*(20\d\d)?$/);
   if (!m) return null;
   var mi = _DS_MONTHS.indexOf(m[1]);
+  if (mi < 0) {                       // "Nov" as readily as "November"
+    for (var i = 0; i < 12; i++) {
+      if (_DS_MONTHS[i].indexOf(m[1]) === 0) { mi = i; break; }
+    }
+  }
   return mi < 0 ? null : { mi: mi, year: m[2] || null };
 }
 
@@ -480,8 +493,16 @@ function _dsReadSummary_(id) {
     }
   }
   if (headerRow < 0) {
+    // Say what was actually there. "No month names found" in a tab that
+    // plainly has them sends you looking at the sheet rather than at how the
+    // cells are stored, which is where the answer was.
+    var saw = (all[0] || []).slice(0, 5).map(function(v) {
+      if (v instanceof Date) return 'a date';
+      var s = String(v === null || v === undefined ? '' : v);
+      return s ? '"' + s.substring(0, 20) + '"' : 'blank';
+    }).join(', ');
     return { configured: true, months: {},
-             error: 'no row of month names found in "Monthly Delivery Summary"' };
+             error: 'no row of month names found in "Monthly Delivery Summary" — row 1 begins: ' + saw };
   }
   var sawHeaderYear = false;
   for (var c2 = 1; c2 < all[headerRow].length; c2++) {

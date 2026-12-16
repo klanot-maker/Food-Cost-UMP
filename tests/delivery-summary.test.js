@@ -87,6 +87,36 @@ t('a spreadsheet error reads as no figure, not as zero',
   [out.months['2026-12'].mealPerDelivery, out.months['2026-12'].delPerStaff], [null, null]);
 t('and an empty cell likewise', out.months['2026-12'].delivery, null);
 
+// ── headers stored as dates, which is what Sheets does ──────
+// Typing "November 2026" into a cell makes a date, not text. getValues()
+// returns a Date whose string form matches no month, and a tab full of good
+// headers then reports having none.
+{
+  const dated = TAB.map(r => r.slice());
+  dated[0] = ['Metric', ...BARE.map((_, i) => new Date(2026, i, 1))];
+  SHEETS.D = { 'Monthly Delivery Summary': dated };
+  const d = _dsReadSummary_('D');
+  t('a header stored as a date is still a month',
+    Object.keys(d.months).sort().slice(0, 2), ['2026-01', '2026-02']);
+  t('with the year taken from the date itself', d.headerHasYear, true);
+  t('and the figures land on the right month', d.months['2026-11'].dpdAvg, 5496);
+}
+{
+  // Short names, and a hyphen between the two parts.
+  const abbr = TAB.map(r => r.slice());
+  abbr[0] = ['Metric', ...['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+    .map(m => m + '-2026')];
+  SHEETS.A = { 'Monthly Delivery Summary': abbr };
+  t('"Nov-2026" reads as readily as "November 2026"',
+    _dsReadSummary_('A').months['2026-11'].dpdAvg, 5496);
+}
+{
+  // When it genuinely cannot find a month row, say what was there instead.
+  SHEETS.Q = { 'Monthly Delivery Summary': [['Metric', 'Q1', 'Q2'], ['Total Delivery', 1, 2]] };
+  const e = _dsReadSummary_('Q').error || '';
+  t('and a tab with no months says what row 1 held', /row 1 begins: "Metric", "Q1", "Q2"/.test(e), true);
+}
+
 // ── the older shape: bare month names ───────────────────────
 {
   const bare = TAB.map(r => r.slice());
