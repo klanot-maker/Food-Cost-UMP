@@ -5085,8 +5085,10 @@ function renderDeliverySummary(){
   } else {
     note.push(label+' has a column on the sheet but nothing filled in yet.');
   }
-  if(sum&&!sum.hasYearRow&&sum.sheetYear){
-    note.push('Year taken from the workbook name ('+sum.sheetYear+') — the tab has no Year row.');
+  // Only worth saying when the year had to be guessed from the file name.
+  // Once the headers carry it — "January 2026" — there is nothing to warn about.
+  if(sum&&!sum.headerHasYear&&!sum.hasYearRow&&sum.sheetYear){
+    note.push('Year taken from the workbook name ('+sum.sheetYear+') — the month headers do not carry one.');
   }
   document.getElementById('dsNote').innerHTML=note.join('<br>');
 }

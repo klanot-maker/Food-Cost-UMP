@@ -32,8 +32,13 @@ eval(fs.readFileSync(path.join(ROOT, 'Dashboard.gs'), 'utf8'));
 
 // Column A and the twelve month columns exactly as the live tab has them,
 // blank spacer rows and the mid-block heading included.
-const MONTHS = ['January','February','March','April','May','June','July',
-                'August','September','October','November','December'];
+const BARE = ['January','February','March','April','May','June','July',
+              'August','September','October','November','December'];
+// The tab as it now stands: the year is in each header, and it runs on into
+// the next year. It was written as bare month names first, and the reader
+// still has to take both — a market that has not relabelled its own copy
+// should not stop working.
+const MONTHS = BARE.map(m => m + ' 2026');
 const row = (label, ...v) => [label, ...v];
 const TAB = [
   row('Metric', ...MONTHS),
@@ -42,7 +47,9 @@ const TAB = [
   row('Total Staff On Duty',   5633, 5350, 4021, 4783, 5324, 5660, 5819, 5774, 6412, 7000, 6263, ''),
   row('Total Staff (K+S=D) + Ave. Outsource Staff', 221, 219, 177, 204, 214, 220, 212, 210, 238, 249, 388, ''),
   row('Average Meal / Delivery', 3.19, 3.24, 3.20, 3.17, 3.20, 3.15, 3.26, 3.31, 3.36, 3.43, 3.40, '#DIV/0!'),
-  row('Average Meal / Staff',    1536, 1245, 1079, 1637, 1528, 1711, 1690, 1579, 1809, 1745, 297, '#DIV/0!'),
+  // November read 297 here until the amber flag pointed at it; the sheet now
+  // says 1012, which is what 392,531 ÷ 388 comes to.
+  row('Average Meal / Staff',    1536, 1245, 1079, 1637, 1528, 1711, 1690, 1579, 1809, 1745, 1012, '#DIV/0!'),
   row('', '', '', '', '', '', '', '', '', '', '', '', ''),
   row('', '', '', '', '', '', '', '', '', '', '', '', ''),
   row('Delivery Productivity', '', '', '', '', '', '', '', '', '', '', '', ''),
@@ -58,8 +65,9 @@ const out = _dsReadSummary_('S');
 t('every month of the workbook year is keyed',
   Object.keys(out.months).sort().slice(0, 3), ['2026-01', '2026-02', '2026-03']);
 t('twelve of them', Object.keys(out.months).length, 12);
-t('and the year came from the workbook name', out.sheetYear, '2026');
-t('with no Year row in the tab', out.hasYearRow, false);
+t('the year comes from the header itself', out.headerHasYear, true);
+t('with no Year row needed', out.hasYearRow, false);
+t('and the workbook name is only the fallback', out.sheetYear, '2026');
 
 // ── the figures ─────────────────────────────────────────────
 t('October reads straight off the sheet', out.months['2026-10'],
@@ -79,9 +87,33 @@ t('a spreadsheet error reads as no figure, not as zero',
   [out.months['2026-12'].mealPerDelivery, out.months['2026-12'].delPerStaff], [null, null]);
 t('and an empty cell likewise', out.months['2026-12'].delivery, null);
 
+// ── the older shape: bare month names ───────────────────────
+{
+  const bare = TAB.map(r => r.slice());
+  bare[0] = ['Metric', ...BARE];
+  SHEETS.B = { 'Monthly Delivery Summary': bare };
+  const b = _dsReadSummary_('B');
+  t('bare month names still read, with the year off the workbook name',
+    b.months['2026-10'].dpdAvg, 5752);
+  t('and that is reported as a fallback', [b.headerHasYear, b.sheetYear], [false, '2026']);
+}
+{
+  // Two years side by side, which is what the headers now allow.
+  const two = [['Metric', 'November 2026', 'December 2026', 'January 2027'],
+               ['Total Delivery', 115422, '', ''],
+               ['DPD AVG',          5496, '', 3000]];
+  SHEETS.TWO = { 'Monthly Delivery Summary': two };
+  const r = _dsReadSummary_('TWO');
+  t('headers carrying their own year keep the years apart',
+    Object.keys(r.months).sort(), ['2026-11', '2026-12', '2027-01']);
+  t('even though the workbook is still called 2026',
+    r.months['2027-01'].dpdAvg, 3000);
+}
+
 // ── a Year row, once they add one ───────────────────────────
 {
-  const withYear = [['Year', ...MONTHS.map(() => 2026)], ...TAB];
+  const bare = TAB.map(r => r.slice()); bare[0] = ['Metric', ...BARE];
+  const withYear = [['Year', ...BARE.map(() => 2026)], ...bare];
   SHEETS.Y = { 'Monthly Delivery Summary': withYear };
   const y = _dsReadSummary_('Y');
   t('a Year row is used when it is there', y.hasYearRow, true);
@@ -113,11 +145,20 @@ SHEETS.N = { 'Monthly Delivery Summary': [['Metric', 'Q1', 'Q2'], ['Total Delive
 t('a tab with no month names says so',
   /no row of month names/.test(_dsReadSummary_('N').error || ''), true);
 {
-  NAME = 'Delivery Summary';            // no year to be had anywhere
-  SHEETS.X = { 'Monthly Delivery Summary': TAB };
+  // Bare headers, no Year row, and no year in the workbook name either —
+  // there is then nothing to file a month under, and guessing one would put
+  // real figures in a year nobody chose.
+  NAME = 'Delivery Summary';
+  const bare = TAB.map(r => r.slice());
+  bare[0] = ['Metric', ...BARE];
+  SHEETS.X = { 'Monthly Delivery Summary': bare };
   const x = _dsReadSummary_('X');
-  t('with no year in the name and no Year row, nothing is filed under a guess',
+  t('with no year anywhere, nothing is filed under a guess',
     Object.keys(x.months).length, 0);
+  // But headers carrying their own year need no help from the name.
+  SHEETS.X2 = { 'Monthly Delivery Summary': TAB };
+  t('while year-bearing headers do not need the workbook name at all',
+    Object.keys(_dsReadSummary_('X2').months).length, 12);
   NAME = '2026 Delivery Summary';
 }
 
@@ -134,12 +175,12 @@ t('October: delivery per staff reconciles',
 t('October: meals per delivery reconciles despite the rounding to 2dp',
   _dsCheck_(oct.mealPerDelivery, oct.meals / oct.delivery), null);
 
-// 392,531 ÷ 388 is 1,012, and the sheet says 297.
-t('November: meals per staff is flagged',
-  Math.round(_dsCheck_(nov.mealPerStaff, nov.meals / nov.staff).expected), 1012);
-t('but November\'s other two still reconcile',
-  [_dsCheck_(nov.mealPerDelivery, nov.meals / nov.delivery),
-   _dsCheck_(nov.delPerStaff, nov.dpdAvg / nov.staffAvg)], [null, null]);
+t('November now reconciles, so nothing is flagged',
+  [_dsCheck_(nov.mealPerStaff, nov.meals / nov.staff),
+   _dsCheck_(nov.mealPerDelivery, nov.meals / nov.delivery),
+   _dsCheck_(nov.delPerStaff, nov.dpdAvg / nov.staffAvg)], [null, null, null]);
+t('and a cell that does drift is still caught',
+  Math.round(_dsCheck_(297, nov.meals / nov.staff).expected), 1012);
 t('a missing figure is never flagged', _dsCheck_(null, 1000), null);
 t('nor is one with nothing to check it against', _dsCheck_(23, null), null);
 

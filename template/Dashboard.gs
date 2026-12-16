@@ -428,6 +428,21 @@ function _dsKey_(v) {
   return String(v || '').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
+/**
+ * A month header, with its year where the cell carries one.
+ *
+ * Both "January" and "January 2026" are months. The tab was written the first
+ * way and has since been rewritten the second, which is the better of the two
+ * — a header that says which year it means needs nothing else to disambiguate
+ * it, and lets 2026 and 2027 sit side by side as they now do.
+ */
+function _dsMonth_(v) {
+  var m = _dsKey_(v).match(/^([a-z]+)\s*(20\d\d)?$/);
+  if (!m) return null;
+  var mi = _DS_MONTHS.indexOf(m[1]);
+  return mi < 0 ? null : { mi: mi, year: m[2] || null };
+}
+
 function _dsReadSummary_(id) {
   if (!id) return { configured: false, months: {} };
 
@@ -461,20 +476,28 @@ function _dsReadSummary_(id) {
   var cols = [], headerRow = -1;
   for (var hr = 0; hr < all.length && headerRow < 0; hr++) {
     for (var c = 1; c < all[hr].length; c++) {
-      if (_DS_MONTHS.indexOf(_dsKey_(all[hr][c])) >= 0) { headerRow = hr; break; }
+      if (_dsMonth_(all[hr][c])) { headerRow = hr; break; }
     }
   }
   if (headerRow < 0) {
     return { configured: true, months: {},
              error: 'no row of month names found in "Monthly Delivery Summary"' };
   }
+  var sawHeaderYear = false;
   for (var c2 = 1; c2 < all[headerRow].length; c2++) {
-    var mi = _DS_MONTHS.indexOf(_dsKey_(all[headerRow][c2]));
-    if (mi < 0) continue;
-    var yr = yearRow ? (String(_dsNum_(yearRow[c2]) || '').match(/^(20\d\d)$/) || [])[1] : null;
+    var info = _dsMonth_(all[headerRow][c2]);
+    if (!info) continue;
+    // The header's own year first, then a Year row, then the workbook's name.
+    // Nearest to the figure wins: a header saying "January 2027" means that
+    // even in a workbook still called "2026 Delivery Summary".
+    var yr = info.year;
+    if (yr) sawHeaderYear = true;
+    if (!yr && yearRow) {
+      yr = (String(_dsNum_(yearRow[c2]) || '').match(/^(20\d\d)$/) || [])[1];
+    }
     yr = yr || nameYear;
     if (!yr) continue;                      // no year to file it under
-    cols.push({ col: c2, ym: yr + '-' + ('0' + (mi + 1)).slice(-2) });
+    cols.push({ col: c2, ym: yr + '-' + ('0' + (info.mi + 1)).slice(-2) });
   }
 
   var months = {};
@@ -488,7 +511,7 @@ function _dsReadSummary_(id) {
   }
 
   return { configured: true, months: months, sheetYear: nameYear || null,
-           hasYearRow: !!yearRow };
+           hasYearRow: !!yearRow, headerHasYear: sawHeaderYear };
 }
 
 function getManpowerData(force) {
